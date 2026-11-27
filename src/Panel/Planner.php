@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Cosray\ContentSchedule\Panel;
 
+use Celema\Core\Exception\HttpBadRequest;
 use Celema\Core\Exception\HttpForbidden;
 use Celema\Core\Exception\HttpNotFound;
+use Celema\Core\Factory\Factory;
+use Celema\Core\Response;
 use Cosray\Cms;
 use Cosray\ContentSchedule\Action;
 use Cosray\ContentSchedule\Plan;
@@ -18,19 +21,20 @@ use Cosray\Security\NodeAccess;
 use DateTimeImmutable;
 
 /**
- * Where the editor's schedule section posts to. A user plans for the nodes
- * they may change.
+ * Where the dialogs of the publish menu post to. A user plans for the
+ * nodes they may change.
  */
 final class Planner extends Panel
 {
 	/**
-	 * Saves the schedule the editor's section sends: a time plans its
-	 * action or moves the plan, an empty one cancels it. `do` names a
-	 * single action to cancel instead.
+	 * Plans the action the dialog names for its time, moves its pending plan
+	 * there, or, with `do=cancel`, removes it. Done, the editor opens again,
+	 * as the plan changes its status and its menu; refused, the dialog stays
+	 * as the user filled it in and a toast says why.
 	 *
-	 * @return array<string, mixed>
+	 * @return Response|array<string, mixed>
 	 */
-	public function plan(Context $context, Cms $cms, ScheduleSection $sections, string $uid): array
+	public function plan(Context $context, Cms $cms, Factory $factory, string $uid): Response|array
 	{
 		$node = $cms->node->working($uid) ?? throw new HttpNotFound($this->request);
 		$class = Wrapper::unwrap($node)::class;
@@ -48,107 +52,67 @@ final class Planner extends Panel
 		}
 
 		$form = $this->formData();
-		$cancel = Action::tryFrom(
-			str_starts_with((string) ($form['do'] ?? ''), 'cancel:')
-				? substr((string) $form['do'], 7)
-				: '',
-		);
+		$action = Action::tryFrom((string) ($form['action'] ?? '')) ?? throw new HttpBadRequest($this->request);
 		$online = (bool) $node->meta->get('published');
-		$routable = (bool) $types->get($class, 'routable', false);
-		[$kind, $message] = $cancel === null
-			? $this->save($plans, $uid, is_array($form['due'] ?? null) ? $form['due'] : [], $online, $routable)
-			: $this->remove($plans, $uid, $cancel, $online, $routable);
+		[$kind, $message] = ($form['do'] ?? null) === 'cancel'
+			? $this->remove($plans, $uid, $action, $online)
+			: $this->save($plans, $uid, $action, (string) ($form['due'] ?? ''), $online);
 
-		return [
-			// Refused, the section stays as the editor filled it in.
-			'section' => $kind === 'error' ? null : $sections->section($node),
-			'kind' => $kind,
-			'message' => $message,
-		];
+		if ($kind === 'error') {
+			return ['kind' => $kind, 'message' => $message];
+		}
+
+		return $this->reloadEditor(
+			$this->render($factory, 'content-schedule:planned', ['kind' => $kind, 'message' => $message], 200),
+			$uid,
+		);
 	}
 
 	/**
-	 * Nothing is saved unless every time given is a time in the future and
-	 * the schedule they make is one a node in its state can follow.
+	 * Nothing is saved unless the time is a time in the future and the
+	 * schedule it makes is one a node in its state can follow.
 	 *
-	 * @param array<array-key, mixed> $due the times by action, as the inputs sent them
 	 * @return array{string, ?string} the kind and the message of the toast
 	 */
-	private function save(Plans $plans, string $uid, array $due, bool $online, bool $routable): array
+	private function save(Plans $plans, string $uid, Action $action, string $due, bool $online): array
 	{
 		$format = Format::of($this->request, $this->config);
 		$pending = $plans->of($uid);
-		$times = self::times($pending);
-		$now = new DateTimeImmutable();
-		$changes = [];
+		$plan = $pending[$action->value] ?? null;
+		$at = $format->parse($due);
 
-		foreach (Action::cases() as $action) {
-			$value = $due[$action->value] ?? null;
-
-			// A field the section did not show changes nothing.
-			if (!is_string($value)) {
-				continue;
-			}
-
-			$plan = $pending[$action->value] ?? null;
-
-			if (trim($value) === '') {
-				if ($plan !== null) {
-					$changes[] = [$action, null];
-					unset($times[$action->value]);
-				}
-
-				continue;
-			}
-
-			$at = $format->parse($value);
-
-			if ($at === null) {
-				return ['error', __('content-schedule:invalid-time')];
-			}
-
-			// A pending plan sent back as it is stays as it is, the minute its input shows included.
-			if ($plan !== null && $format->input($plan->due) === $format->input($at)) {
-				continue;
-			}
-
-			if ($at <= $now) {
-				return ['error', __('content-schedule:past-time')];
-			}
-
-			$changes[] = [$action, $at];
-			$times[$action->value] = $at;
+		if ($at === null) {
+			return ['error', __('content-schedule:invalid-time')];
 		}
 
-		if ($changes === []) {
+		// A pending plan sent back as it is stays as it is, the minute its input shows included.
+		if ($plan !== null && $format->input($plan->due) === $format->input($at)) {
 			return ['success', null];
 		}
 
-		$refusal = self::refusal($times, $online, $routable);
+		if ($at <= new DateTimeImmutable()) {
+			return ['error', __('content-schedule:past-time')];
+		}
+
+		$times = self::times($pending);
+		$times[$action->value] = $at;
+		$refusal = self::refusal($times, $online);
 
 		if ($refusal !== null) {
 			return ['error', $refusal];
 		}
 
-		foreach ($changes as [$action, $at]) {
-			if ($at === null) {
-				$plans->cancel($uid, $action);
-
-				continue;
-			}
-
-			$plans->plan($uid, $action, $at, $this->actor());
-		}
+		$plans->plan($uid, $action, $at, $this->actor());
 
 		return ['success', __('content-schedule:saved')];
 	}
 
 	/** @return array{string, ?string} the kind and the message of the toast */
-	private function remove(Plans $plans, string $uid, Action $action, bool $online, bool $routable): array
+	private function remove(Plans $plans, string $uid, Action $action, bool $online): array
 	{
 		$times = self::times($plans->of($uid));
 		unset($times[$action->value]);
-		$refusal = self::refusal($times, $online, $routable);
+		$refusal = self::refusal($times, $online);
 
 		if ($refusal !== null) {
 			return ['error', $refusal];
@@ -164,7 +128,7 @@ final class Planner extends Panel
 	 *
 	 * @param array<string, DateTimeImmutable> $times the due times by action
 	 */
-	private static function refusal(array $times, bool $online, bool $routable): ?string
+	private static function refusal(array $times, bool $online): ?string
 	{
 		$publish = $times[Action::Publish->value] ?? null;
 		$unpublish = $times[Action::Unpublish->value] ?? null;
@@ -174,14 +138,14 @@ final class Planner extends Panel
 			&& $unpublish !== null
 			&& intdiv($publish->getTimestamp(), 60) === intdiv($unpublish->getTimestamp(), 60)
 		) {
-			return Labels::same($routable);
+			return Labels::same();
 		}
 
 		if ($online || $unpublish === null || $publish !== null && $publish < $unpublish) {
 			return null;
 		}
 
-		return Labels::alone($routable);
+		return Labels::alone();
 	}
 
 	/**

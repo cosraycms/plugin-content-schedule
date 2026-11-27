@@ -6,7 +6,9 @@ namespace Cosray\ContentSchedule;
 
 use Cosray\ContentSchedule\Panel\Agenda;
 use Cosray\ContentSchedule\Panel\Planner;
-use Cosray\ContentSchedule\Panel\ScheduleSection;
+use Cosray\ContentSchedule\Panel\PublishPlan;
+use Cosray\ContentSchedule\Panel\ScheduleNote;
+use Cosray\ContentSchedule\Panel\UnpublishPlan;
 use Cosray\ContentSchedule\Panel\Upcoming;
 use Cosray\Plugin\PanelRoutes;
 use Cosray\Plugin\Registrar;
@@ -37,7 +39,9 @@ final class Plugin implements \Cosray\Plugin\Plugin
 		$cms->assets("{$root}/assets");
 		$cms->css('schedule.css');
 		$cms->nodeListener(Superseded::class);
-		$cms->inspectorSection(ScheduleSection::class);
+		$cms->statusNote(ScheduleNote::class);
+		$cms->publishOption(PublishPlan::class);
+		$cms->publishOption(UnpublishPlan::class);
 		$cms->dashboardCard(Upcoming::class);
 
 		$cms->panel(static function (PanelRoutes $panel): void {

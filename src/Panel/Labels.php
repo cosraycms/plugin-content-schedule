@@ -8,69 +8,75 @@ use Cosray\ContentSchedule\Action;
 use Cosray\ContentSchedule\Plan;
 
 /**
- * The labels that depend on a state, an action or a type's kind. Literal
- * message ids, so the translation tooling finds them.
+ * The labels that depend on a state or an action. A plan to publish is
+ * worded by the state it meets: a node offline by then goes online, one
+ * online by then has its changes published. Literal message ids, so the
+ * translation tooling finds them.
  */
 final class Labels
 {
-	/**
-	 * What a time in the editor's section stands for, and its help line. A
-	 * type with a route goes online and offline, one without becomes active
-	 * and inactive. A page online by then has its changes published.
-	 *
-	 * @return array{string, string}
-	 */
-	public static function field(Action $action, bool $routable, bool $online = false): array
+	/** The entry of the publish menu that plans the action, and the title of its dialog. */
+	public static function option(Action $action): string
 	{
-		return match (true) {
-			$action === Action::Publish && $routable && $online => [
-				__('content-schedule:publish-changes-from'),
-				__('content-schedule:publish-changes-help'),
-			],
-			$action === Action::Publish && $routable => [
-				__('content-schedule:online-from'),
-				__('content-schedule:online-from-help'),
-			],
-			$action === Action::Publish => [
-				__('content-schedule:active-from'),
-				__('content-schedule:active-from-help'),
-			],
-			$routable => [
-				__('content-schedule:offline-from'),
-				__('content-schedule:offline-from-help'),
-			],
-			default => [
-				__('content-schedule:inactive-from'),
-				__('content-schedule:inactive-from-help'),
-			],
+		return match ($action) {
+			Action::Publish => __('content-schedule:plan-publish'),
+			Action::Unpublish => __('content-schedule:plan-unpublish'),
 		};
 	}
 
 	/**
-	 * What a pending plan will do, worded by whether its type has a route
-	 * and whether the page is online by then.
+	 * What the time in the action's dialog stands for, and its help line.
+	 *
+	 * @return array{string, string}
 	 */
-	public static function pending(Action $action, bool $routable, bool $online = false): string
+	public static function field(Action $action, bool $online): array
 	{
 		return match (true) {
-			$action === Action::Publish && $routable && $online => __('content-schedule:publish-changes'),
-			$action === Action::Publish && $routable => __('content-schedule:publish'),
-			$action === Action::Publish => __('content-schedule:activate'),
-			$routable => __('content-schedule:unpublish'),
-			default => __('content-schedule:deactivate'),
+			$action === Action::Unpublish => [
+				__('content-schedule:offline-from'),
+				__('content-schedule:offline-from-help'),
+			],
+			$online => [
+				__('content-schedule:publish-changes-from'),
+				__('content-schedule:publish-changes-help'),
+			],
+			default => [
+				__('content-schedule:online-from'),
+				__('content-schedule:online-from-help'),
+			],
+		};
+	}
+
+	/** What a pending plan will do. */
+	public static function pending(Action $action, bool $online): string
+	{
+		return match (true) {
+			$action === Action::Unpublish => __('content-schedule:unpublish'),
+			$online => __('content-schedule:publish-changes'),
+			default => __('content-schedule:publish'),
+		};
+	}
+
+	/** What a pending plan will do, at its time, as a line of the node's status. */
+	public static function note(Action $action, bool $online, string $date): string
+	{
+		return match (true) {
+			$action === Action::Unpublish => __('content-schedule:note-unpublish', ['date' => $date]),
+			$online => __('content-schedule:note-publish-changes', ['date' => $date]),
+			default => __('content-schedule:note-publish', ['date' => $date]),
 		};
 	}
 
 	/** Why a node that is offline may not be planned to go offline without going online before. */
-	public static function alone(bool $routable): string
+	public static function alone(): string
 	{
-		return $routable ? __('content-schedule:offline-alone') : __('content-schedule:inactive-alone');
+		return __('content-schedule:offline-alone');
 	}
 
 	/** Why the two times of a node may not fall in the same minute. */
-	public static function same(bool $routable): string
+	public static function same(): string
 	{
-		return $routable ? __('content-schedule:offline-same') : __('content-schedule:inactive-same');
+		return __('content-schedule:offline-same');
 	}
 
 	public static function state(string $state): string

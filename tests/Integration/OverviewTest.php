@@ -96,7 +96,7 @@ final class OverviewTest extends TestCase
 		$this->assertMatchesRegularExpression('~Changes get published</span>(?:(?!</li>).)*Online already~s', $html);
 		$this->assertMatchesRegularExpression('~Goes offline</span>(?:(?!</li>).)*Back after a break~s', $html);
 		$this->assertMatchesRegularExpression('~Goes online</span>(?:(?!</li>).)*Back after a break~s', $html);
-		$this->assertMatchesRegularExpression('~Becomes active</span>(?:(?!</li>).)*A setting~s', $html);
+		$this->assertMatchesRegularExpression('~Goes online</span>(?:(?!</li>).)*A setting~s', $html);
 	}
 
 	public function testTheListNarrowsToAnActionAndAType(): void

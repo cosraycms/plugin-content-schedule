@@ -250,10 +250,12 @@ final class Plans
 
 	/**
 	 * Drops the pending plans a write by hand made pointless: one to
-	 * publish once the node went online or, online, had its working copy
-	 * applied; one to unpublish once it went offline; both once it is
-	 * deleted. A discarded working copy keeps the plan, so a change can be
-	 * planned before it is written.
+	 * publish once the node went online or had its working copy published,
+	 * which only a published node holds; one to unpublish once it went
+	 * offline; both once it is deleted. Going offline applies a working copy
+	 * too and keeps the plan to publish, which brings the node back. A
+	 * discarded working copy keeps the plan, so a change can be planned
+	 * before it is written.
 	 */
 	public function supersede(Write $write): void
 	{
@@ -267,7 +269,7 @@ final class Plans
 			return;
 		}
 
-		$publish = $write->has('published', 'deleted') || $write->has('applied') && $this->online($write->uid);
+		$publish = $write->has('published', 'deleted') || $write->has('applied') && !$write->has('unpublished');
 
 		if ($publish && isset($pending[Action::Publish->value])) {
 			$this->cancel($write->uid, Action::Publish);
@@ -325,11 +327,6 @@ final class Plans
 	private function finish(int $plan, string $state, ?string $note = null): void
 	{
 		$this->db->content_schedule->finish(['plan' => $plan, 'state' => $state, 'note' => $note])->run();
-	}
-
-	private function online(string $uid): bool
-	{
-		return (bool) $this->cms->node->byUid($uid, published: null)?->meta->get('published');
 	}
 
 	/** What an editor reads as the reason: the message of a refusal, without its status. */

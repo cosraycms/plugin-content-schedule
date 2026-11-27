@@ -91,7 +91,7 @@ final class Agenda extends Panel
 	 * or ran on, with the title and the editor's link of their node.
 	 *
 	 * @param list<Plan> $plans
-	 * @param array<string, array{label: string, routable: bool}> $types
+	 * @param array<string, array{label: string}> $types
 	 * @return list<array{label: string, plans: list<array<string, mixed>>}>
 	 */
 	private function days(Cms $cms, Plans $schedule, array $plans, array $types): array
@@ -128,7 +128,6 @@ final class Agenda extends Panel
 				'actionLabel' => $isPending
 					? Labels::pending(
 						$plan->action,
-						$types[$plan->type]['routable'] ?? true,
 						Plans::onlineAt(
 							$published[$plan->node] ?? false,
 							$byNode[$plan->node] ?? [],
@@ -155,10 +154,10 @@ final class Agenda extends Panel
 	}
 
 	/**
-	 * The scheduled types whose nodes the user may change, by handle: their
-	 * label and whether they have a route, which words their plans.
+	 * The scheduled types whose nodes the user may change, by handle, with
+	 * their label.
 	 *
-	 * @return array<string, array{label: string, routable: bool}>
+	 * @return array<string, array{label: string}>
 	 */
 	private function types(Plans $plans): array
 	{
@@ -174,7 +173,6 @@ final class Agenda extends Panel
 				$found[$handle] = [
 					// A label may be a message id of the site, as the panel's other type labels are.
 					'label' => __((string) $types->get($class, 'label', $handle)),
-					'routable' => (bool) $types->get($class, 'routable', false),
 				];
 			}
 		}

@@ -44,7 +44,7 @@ abstract class TestCase extends \Cosray\Testing\TestCase
 		$writer->create($published ? $prepared->published() : $prepared);
 	}
 
-	/** Saves a new title as the signed-in editor does: into the working copy of a type with drafts. */
+	/** Saves a new title as the signed-in editor does: into the draft of a published node, else its main version. */
 	protected function edit(string $uid, string $title): Response
 	{
 		return $this->post(

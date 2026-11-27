@@ -104,7 +104,7 @@ final class PlansTest extends TestCase
 		$this->assertNotTrue($this->stored('waiting')?->meta->published);
 	}
 
-	public function testADuePlanBringsTheNodeOnlineWithItsDraftAsItsPlanner(): void
+	public function testADuePlanBringsTheNodeOnlineAsItsPlanner(): void
 	{
 		$editor = $this->user(roles: ['editor']);
 		$this->actingAs($editor);
@@ -128,12 +128,11 @@ final class PlansTest extends TestCase
 			'launch',
 		));
 
-		$written = array_slice($this->events('launch'), -2);
-		$this->assertSame(['applied', 'published'], array_column($written, 0));
-		$this->assertSame([$editor->id, $editor->id], array_column($written, 1));
-		$this->assertSame(Plans::SOURCE, $written[0][2]['source']);
-		$this->assertSame(Plans::SOURCE, $written[1][2]['source']);
-		$this->assertArrayHasKey('planned', $written[1][2]);
+		$written = array_last($this->events('launch'));
+		$this->assertSame('published', $written[0]);
+		$this->assertSame($editor->id, $written[1]);
+		$this->assertSame(Plans::SOURCE, $written[2]['source']);
+		$this->assertArrayHasKey('planned', $written[2]);
 	}
 
 	public function testADuePlanBringsTheDraftOfAnOnlineNodeLive(): void
@@ -219,26 +218,29 @@ final class PlansTest extends TestCase
 		$this->assertSame([], $this->plans()->of('withdrawn'));
 	}
 
-	public function testADraftAppliedByHandDropsThePlanOnlyWhenTheNodeIsOnline(): void
+	public function testPublishingTheDraftByHandDropsThePlanAndGoingOfflineKeepsIt(): void
 	{
 		$this->actingAs($this->user(roles: ['editor']));
-		$this->node('online', 'Online', published: true);
-		$this->node('offline', 'Offline');
+		$this->node('published', 'Online', published: true);
+		$this->node('withdrawn', 'Online', published: true);
 
-		foreach (['online', 'offline'] as $uid) {
+		foreach (['published', 'withdrawn'] as $uid) {
 			$this->edit($uid, 'Changed');
 			$this->plans()->plan($uid, Action::Publish, $this->in(24), Actor::system());
-			// Applying in the editor: a save that says so.
-			$this->post(
-				"/panel/node/{$uid}",
-				['content' => ['title' => ['value' => ['zxx' => 'Changed']]], 'apply' => '1', '_complete' => '1'],
-				['HX-Request' => 'true'],
-			);
-			$this->assertSame('Changed', $this->stored($uid)?->title(), $uid);
 		}
 
-		$this->assertSame([], $this->plans()->of('online'));
-		$this->assertSame([Action::Publish->value], array_keys($this->plans()->of('offline')));
+		$this->post(
+			'/panel/node/published',
+			['apply' => 'publish', '_complete' => '1'],
+			['HX-Request' => 'true'],
+		);
+		// Going offline makes the draft the main version and keeps the plan, which brings the node back.
+		$this->service(\Cosray\Node\Writer::class)->unpublish('withdrawn', Actor::system());
+
+		$this->assertSame('Changed', $this->stored('published')?->title());
+		$this->assertSame([], $this->plans()->of('published'));
+		$this->assertSame('Changed', $this->stored('withdrawn')?->title());
+		$this->assertSame([Action::Publish->value], array_keys($this->plans()->of('withdrawn')));
 	}
 
 	public function testDeletingTheNodeDropsItsPlans(): void

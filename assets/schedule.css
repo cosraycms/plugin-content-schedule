@@ -1,8 +1,21 @@
-/* The schedule's overview page and the save row of its inspector section. */
+/* The schedule's overview page and the dialogs of the publish menu. */
 @layer plugin {
-	.content-schedule-save {
+	.content-schedule-help {
+		margin: var(--cms-space-1-5) 0 0;
+		color: var(--cms-color-text-subtle);
+		font-size: var(--cms-font-size-xs);
+		line-height: 1.4;
+	}
+
+	.content-schedule-planned {
 		display: flex;
-		justify-content: flex-end;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--cms-space-2);
+		margin: var(--cms-space-3) 0 0;
+		color: var(--cms-color-text-muted);
+		font-size: var(--cms-font-size-xs);
 	}
 
 	.content-schedule-day {

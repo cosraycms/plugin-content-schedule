@@ -16,8 +16,9 @@ use DOMXPath;
 use Psr\Http\Message\ResponseInterface as Response;
 
 /**
- * The schedule in the node editor: which times its section offers, and
- * what posting them does.
+ * Planning in the node editor: the entries of the publish menu and their
+ * dialogs, the line the plans add to the status, and what posting a
+ * dialog does.
  *
  * @internal
  *
@@ -25,41 +26,36 @@ use Psr\Http\Message\ResponseInterface as Response;
  */
 final class EditorTest extends TestCase
 {
-	private const string SECTION = '//section[@id="cms-inspector-section-content-schedule"]';
+	private const string MENU = '//*[@id="editor-publish-menu"]';
 
-	public function testTheSectionOffersATimeToGoOnlineAndOneToGoOffline(): void
+	public function testAnOfflineNodeIsOfferedToPlanItsPublication(): void
 	{
 		$this->actingAs($this->user(roles: ['editor']));
 		$this->node('fresh', 'Fresh');
 
 		$html = $this->html($this->get('/panel/node/fresh'));
 
-		$this->assertSame(['Online from', 'Offline from'], $this->labels($html));
+		$this->assertSame(['Plan publishing…'], $this->entries($html));
+		$this->assertSame('Online from', $this->label('publish', $html));
+		$this->assertStringContainsString('The entry goes online, with every change saved by then.', $html);
 		$this->assertSame(1, $this->found(
-			'//form[@id="cms-inspector-form-content-schedule" and @action="/panel/content-schedule/nodes/fresh"]',
+			$this->dialog('publish')
+				. '/form[@id="cms-publish-form-content-schedule-publish" and @action="/panel/content-schedule/nodes/fresh"]'
+				. '//input[@type="datetime-local" and @name="due" and @value=""]',
 			$html,
 		));
-
-		foreach (['publish', 'unpublish'] as $action) {
-			$this->assertSame(1, $this->found(
-				self::SECTION
-					. '//input[@type="datetime-local" and @name="due['
-					. $action
-					. ']" and @value=""'
-					. ' and @form="cms-inspector-form-content-schedule"]',
-				$html,
-			));
-		}
 	}
 
-	public function testAnOnlineNodeIsOfferedATimeToPublishItsChanges(): void
+	public function testAnOnlineNodeIsOfferedToPublishItsChangesAndToGoOffline(): void
 	{
 		$this->actingAs($this->user(roles: ['editor']));
 		$this->node('live', 'Live', published: true);
 
 		$html = $this->html($this->get('/panel/node/live'));
 
-		$this->assertSame(['Publish changes on', 'Offline from'], $this->labels($html));
+		$this->assertSame(['Plan publishing…', 'Plan taking offline…'], $this->entries($html));
+		$this->assertSame('Publish changes on', $this->label('publish', $html));
+		$this->assertSame('Offline from', $this->label('unpublish', $html));
 		$this->assertStringContainsString('Every change saved by then is published.', $html);
 	}
 
@@ -69,40 +65,19 @@ final class EditorTest extends TestCase
 		$this->node('pause', 'Pause', published: true);
 		$this->plans()->plan('pause', Action::Unpublish, $this->in(24), Actor::system());
 
-		$this->assertSame(['Online from', 'Offline from'], $this->labels($this->html($this->get('/panel/node/pause'))));
+		$this->assertSame('Online from', $this->label('publish', $this->html($this->get('/panel/node/pause'))));
 
 		$this->plans()->plan('pause', Action::Publish, $this->in(12), Actor::system());
 
-		$this->assertSame(
-			['Publish changes on', 'Offline from'],
-			$this->labels($this->html($this->get('/panel/node/pause'))),
-		);
+		$this->assertSame('Publish changes on', $this->label('publish', $this->html($this->get('/panel/node/pause'))));
 	}
 
-	public function testATypeWithoutARouteIsWordedAsActiveAndInactive(): void
+	public function testATypeWithoutARouteIsWordedAsAPageIs(): void
 	{
 		$this->actingAs($this->user(roles: ['editor']));
-		$this->node('inactive', 'Inactive', class: Setting::class);
-		$this->node('active', 'Active', published: true, class: Setting::class);
+		$this->node('setting', 'Setting', class: Setting::class);
 
-		$this->assertSame(
-			['Active from', 'Inactive from'],
-			$this->labels($this->html($this->get('/panel/node/inactive'))),
-		);
-		$this->assertSame(
-			['Active from', 'Inactive from'],
-			$this->labels($this->html($this->get('/panel/node/active'))),
-		);
-
-		$html = $this->html($this->plan('inactive', [
-			'do' => 'save',
-			'due' => ['unpublish' => $this->input('+1 day')],
-		]));
-
-		$this->assertSame(1, $this->found(
-			'//*[@data-toast="error"][contains(., "The entry is inactive: “Inactive from” needs an earlier “Active from”.")]',
-			$html,
-		));
+		$this->assertSame('Online from', $this->label('publish', $this->html($this->get('/panel/node/setting'))));
 	}
 
 	public function testATypeWithoutTheAttributeHasNoSchedule(): void
@@ -110,133 +85,124 @@ final class EditorTest extends TestCase
 		$this->actingAs($this->user(roles: ['editor']));
 		$this->node('plain', 'Plain', class: Note::class);
 
-		$this->assertSame(0, $this->found(self::SECTION, $this->html($this->get('/panel/node/plain'))));
-		$this->assertSame(404, $this->plan('plain', ['due' => ['publish' => $this->input('+1 day')]])->getStatusCode());
+		$html = $this->html($this->get('/panel/node/plain'));
+
+		$this->assertSame(0, $this->found(self::MENU, $html));
+		$this->assertStringNotContainsString('Planned:', $html);
+		$this->assertSame(
+			404,
+			$this->plan('plain', ['action' => 'publish', 'due' => $this->input('+1 day')])->getStatusCode(),
+		);
 	}
 
-	public function testATimePlansTheActionAndShowsWhoPlannedIt(): void
+	public function testPlanningKeepsThePlanAndOpensTheEditorAgain(): void
 	{
 		$editor = $this->user(roles: ['editor']);
 		$this->actingAs($editor);
 		$this->node('launch', 'Launch');
 		$due = $this->input('+2 days');
 
-		$response = $this->plan('launch', ['do' => 'save', 'due' => ['publish' => $due]]);
+		$response = $this->plan('launch', ['action' => 'publish', 'due' => $due]);
 
 		$this->assertSame(200, $response->getStatusCode());
-		$html = $this->html($response);
+		$this->assertSame(
+			'/panel/node/launch',
+			json_decode($response->getHeaderLine('HX-Location'), true)['path'] ?? null,
+		);
 		$this->assertSame(1, $this->found(
-			self::SECTION . '[@hx-swap-oob="true"]//input[@name="due[publish]" and @value="' . $due . '"]',
-			$html,
+			'//*[@data-toast="success"][contains(., "Planned")]',
+			$this->html($response),
 		));
-		$this->assertSame(1, $this->found(
-			self::SECTION
-				. '//button[@name="do" and @value="cancel:publish" and @form="cms-inspector-form-content-schedule"]',
-			$html,
-		));
-		$this->assertStringContainsString('Planned by ', $html);
-		$this->assertStringContainsString('The page goes online, with every change saved by then.', $html);
-		$this->assertSame(1, $this->found('//*[@data-toast="success"][contains(., "Schedule saved")]', $html));
 
 		$plan = $this->plans()->of('launch')[Action::Publish->value];
 		$this->assertSame($editor->id, $plan->planner);
 		$this->assertSame($due, $plan->due->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i'));
 	}
 
-	public function testSavingMovesChangedTimesAndLeavesTheOthers(): void
-	{
-		$first = $this->user(roles: ['editor']);
-		$this->node('window', 'Window', published: true);
-		$this->plans()->plan('window', Action::Publish, new DateTimeImmutable('+2 days'), new Actor($first->id));
-		$kept = $this->plans()->of('window')[Action::Publish->value];
-		$second = $this->user(roles: ['editor']);
-		$this->actingAs($second);
-
-		$html = $this->html($this->plan('window', [
-			'do' => 'save',
-			'due' => [
-				'publish' => $kept->due->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i'),
-				'unpublish' => $this->input('+5 days'),
-			],
-		]));
-
-		$plans = $this->plans()->of('window');
-		// Sent back as it was shown, the plan keeps its time to the second and its planner.
-		$this->assertEquals($kept->due, $plans[Action::Publish->value]->due);
-		$this->assertSame($first->id, $plans[Action::Publish->value]->planner);
-		$this->assertSame($second->id, $plans[Action::Unpublish->value]->planner);
-		$this->assertSame(1, $this->found('//*[@data-toast="success"]', $html));
-	}
-
-	public function testAnEmptiedTimeCancelsItsPlan(): void
+	public function testThePlansJoinTheStatusAndTheirDialogsNameWhoPlannedThem(): void
 	{
 		$this->actingAs($this->user(roles: ['editor']));
-		$this->node('emptied', 'Emptied');
-		$this->plans()->plan('emptied', Action::Publish, new DateTimeImmutable('+2 days'), Actor::system());
+		$this->node('window', 'Window', published: true);
+		$this->plans()->plan('window', Action::Unpublish, $this->in(48), Actor::system());
+		$this->plans()->plan('window', Action::Publish, $this->in(24), Actor::system());
 
-		$html = $this->html($this->plan('emptied', ['do' => 'save', 'due' => ['publish' => '']]));
+		$html = $this->html($this->get('/panel/node/window'));
 
-		$this->assertSame([], $this->plans()->of('emptied'));
-		$this->assertSame(1, $this->found('//*[@data-toast="success"][contains(., "Schedule saved")]', $html));
-		$this->assertSame(1, $this->found(self::SECTION . '//input[@name="due[publish]" and @value=""]', $html));
+		$this->assertMatchesRegularExpression(
+			'~<p class="cms-status-summary-note">Planned: changes get published on [^<]+ · goes offline on [^<]+</p>~',
+			$html,
+		);
+		$this->assertSame(1, $this->found(
+			$this->dialog('unpublish') . '//button[@name="do" and @value="cancel"]',
+			$html,
+		));
+		$this->assertStringContainsString('Planned by ', $html);
 	}
 
-	public function testRemovingCancelsOnePlan(): void
+	public function testPlanningAgainMovesThePlanAndAnUnchangedTimeKeepsIt(): void
+	{
+		$first = $this->user(roles: ['editor']);
+		$this->node('moved', 'Moved', published: true);
+		$this->plans()->plan('moved', Action::Publish, new DateTimeImmutable('+2 days'), new Actor($first->id));
+		$kept = $this->plans()->of('moved')[Action::Publish->value];
+		$this->actingAs($this->user(roles: ['editor']));
+
+		$unchanged = $this->plan('moved', ['action' => 'publish', 'due' => $this->shown($kept->due)]);
+
+		// Sent back as it was shown, the plan keeps its time to the second and its planner.
+		$this->assertEquals($kept->due, $this->plans()->of('moved')[Action::Publish->value]->due);
+		$this->assertSame($first->id, $this->plans()->of('moved')[Action::Publish->value]->planner);
+		$this->assertSame(0, $this->found('//*[@data-toast]', $this->html($unchanged)));
+
+		$this->plan('moved', ['action' => 'publish', 'due' => $this->input('+3 days')]);
+
+		$this->assertEqualsWithDelta(
+			time() + (3 * 86400),
+			$this->plans()->of('moved')[Action::Publish->value]->due->getTimestamp(),
+			60,
+		);
+	}
+
+	public function testRemovingCancelsThePlanOfTheDialog(): void
 	{
 		$this->actingAs($this->user(roles: ['editor']));
 		$this->node('removed', 'Removed', published: true);
 		$this->plans()->plan('removed', Action::Publish, new DateTimeImmutable('+2 days'), Actor::system());
 		$this->plans()->plan('removed', Action::Unpublish, new DateTimeImmutable('+3 days'), Actor::system());
 
-		// The other field arrives with the form and stays as it is.
-		$html = $this->html($this->plan('removed', [
-			'do' => 'cancel:unpublish',
-			'due' => [
-				'publish' => $this->input('+9 days'),
-				'unpublish' => $this->input('+9 days'),
-			],
-		]));
+		$response = $this->plan('removed', [
+			'action' => 'unpublish',
+			'do' => 'cancel',
+			'due' => $this->input('+9 days'),
+		]);
 
-		$plans = $this->plans()->of('removed');
-		$this->assertSame([Action::Publish->value], array_keys($plans));
-		$this->assertEqualsWithDelta(time() + (2 * 86400), $plans[Action::Publish->value]->due->getTimestamp(), 5);
-		$this->assertSame(1, $this->found('//*[@data-toast="success"][contains(., "Plan removed")]', $html));
+		$this->assertSame([Action::Publish->value], array_keys($this->plans()->of('removed')));
+		$this->assertSame(1, $this->found(
+			'//*[@data-toast="success"][contains(., "Plan removed")]',
+			$this->html($response),
+		));
+		$this->assertNotSame('', $response->getHeaderLine('HX-Location'));
 	}
 
 	public function testAnOfflineNodeIsPlannedToGoOfflineOnlyAfterItGoesOnline(): void
 	{
 		$this->actingAs($this->user(roles: ['editor']));
 		$this->node('draft', 'Draft');
-		$refused = '//*[@data-toast="error"][contains(., "The page is offline: “Offline from” needs an earlier “Online from”.")]';
+		$refused = '//*[@data-toast="error"][contains(., "The entry is offline by then: plan an earlier publication first.")]';
 
-		$alone = $this->html($this->plan('draft', [
-			'do' => 'save',
-			'due' => [
-				'publish' => '',
-				'unpublish' => $this->input('+2 days'),
-			],
-		]));
-		$late = $this->html($this->plan('draft', [
-			'do' => 'save',
-			'due' => [
-				'publish' => $this->input('+3 days'),
-				'unpublish' => $this->input('+2 days'),
-			],
-		]));
+		$html = $this->html($this->get('/panel/node/draft'));
+		$alone = $this->plan('draft', ['action' => 'unpublish', 'due' => $this->input('+2 days')]);
 
-		$this->assertSame(1, $this->found($refused, $alone));
-		$this->assertSame(1, $this->found($refused, $late));
+		$this->assertSame(0, $this->found($this->dialog('unpublish'), $html));
+		$this->assertSame(1, $this->found($refused, $this->html($alone)));
+		$this->assertSame('', $alone->getHeaderLine('HX-Location'));
 		$this->assertSame([], $this->plans()->of('draft'));
 
-		$html = $this->html($this->plan('draft', [
-			'do' => 'save',
-			'due' => [
-				'publish' => $this->input('+1 day'),
-				'unpublish' => $this->input('+2 days'),
-			],
-		]));
+		$this->plan('draft', ['action' => 'publish', 'due' => $this->input('+3 days')]);
+		$late = $this->plan('draft', ['action' => 'unpublish', 'due' => $this->input('+2 days')]);
+		$this->plan('draft', ['action' => 'unpublish', 'due' => $this->input('+4 days')]);
 
-		$this->assertSame(1, $this->found('//*[@data-toast="success"][contains(., "Schedule saved")]', $html));
+		$this->assertSame(1, $this->found($refused, $this->html($late)));
 		$this->assertSame([Action::Publish->value, Action::Unpublish->value], array_keys($this->plans()->of('draft')));
 	}
 
@@ -246,68 +212,28 @@ final class EditorTest extends TestCase
 		$this->node('event', 'Event');
 		$this->plans()->plan('event', Action::Publish, new DateTimeImmutable('+1 day'), Actor::system());
 		$this->plans()->plan('event', Action::Unpublish, new DateTimeImmutable('+2 days'), Actor::system());
-		$kept = $this->plans()->of('event')[Action::Unpublish->value];
 
-		$removed = $this->html($this->plan('event', ['do' => 'cancel:publish']));
-		$emptied = $this->html($this->plan('event', [
-			'do' => 'save',
-			'due' => [
-				'publish' => '',
-				'unpublish' => $kept->due->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i'),
-			],
-		]));
+		$removed = $this->html($this->plan('event', ['action' => 'publish', 'do' => 'cancel']));
 
 		$this->assertSame(1, $this->found('//*[@data-toast="error"]', $removed));
-		$this->assertSame(1, $this->found('//*[@data-toast="error"]', $emptied));
 		$this->assertSame([Action::Publish->value, Action::Unpublish->value], array_keys($this->plans()->of('event')));
-	}
-
-	public function testAnOnlineNodeMayGoOfflineAndComeBack(): void
-	{
-		$this->actingAs($this->user(roles: ['editor']));
-		$this->node('pause', 'Pause', published: true);
-
-		$html = $this->html($this->plan('pause', [
-			'do' => 'save',
-			'due' => [
-				'publish' => $this->input('+5 days'),
-				'unpublish' => $this->input('+2 days'),
-			],
-		]));
-
-		$this->assertSame(1, $this->found('//*[@data-toast="success"][contains(., "Schedule saved")]', $html));
-		$this->assertEqualsCanonicalizing(
-			[Action::Publish->value, Action::Unpublish->value],
-			array_keys($this->plans()->of('pause')),
-		);
 	}
 
 	public function testBothTimesInOneMinuteAreRefused(): void
 	{
 		$this->actingAs($this->user(roles: ['editor']));
 		$this->node('both', 'Both', published: true);
-		$this->node('moved', 'Moved', published: true);
-		$this->plans()->plan('moved', Action::Publish, new DateTimeImmutable('+2 days 30 seconds'), Actor::system());
-		$planned = $this->plans()->of('moved')[Action::Publish->value]->due;
-		$refused = '//*[@data-toast="error"][contains(., "“Online from” and “Offline from” need different times.")]';
+		$this->plans()->plan('both', Action::Publish, new DateTimeImmutable('+2 days 30 seconds'), Actor::system());
+		$planned = $this->plans()->of('both')[Action::Publish->value]->due;
 
-		$new = $this->html($this->plan('both', [
-			'do' => 'save',
-			'due' => [
-				'publish' => $this->input('+2 days'),
-				'unpublish' => $this->input('+2 days'),
-			],
-		]));
 		// The pending plan's seconds are not shown, and still fall in the minute.
-		$joined = $this->html($this->plan('moved', [
-			'do' => 'save',
-			'due' => ['unpublish' => $planned->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i')],
-		]));
+		$html = $this->html($this->plan('both', ['action' => 'unpublish', 'due' => $this->shown($planned)]));
 
-		$this->assertSame(1, $this->found($refused, $new));
-		$this->assertSame(1, $this->found($refused, $joined));
-		$this->assertSame([], $this->plans()->of('both'));
-		$this->assertSame([Action::Publish->value], array_keys($this->plans()->of('moved')));
+		$this->assertSame(1, $this->found(
+			'//*[@data-toast="error"][contains(., "Publishing and taking offline need different times.")]',
+			$html,
+		));
+		$this->assertSame([Action::Publish->value], array_keys($this->plans()->of('both')));
 	}
 
 	public function testATimeInThePastIsRefusedAndNothingIsSaved(): void
@@ -315,21 +241,15 @@ final class EditorTest extends TestCase
 		$this->actingAs($this->user(roles: ['editor']));
 		$this->node('past', 'Past', published: true);
 
-		$html = $this->html($this->plan('past', [
-			'do' => 'save',
-			'due' => [
-				'publish' => $this->input('+2 days'),
-				'unpublish' => $this->input('-1 hour'),
-			],
-		]));
+		$response = $this->plan('past', ['action' => 'unpublish', 'due' => $this->input('-1 hour')]);
 
 		$this->assertSame([], $this->plans()->of('past'));
 		$this->assertSame(1, $this->found(
 			'//*[@data-toast="error"][contains(., "Choose a time in the future.")]',
-			$html,
+			$this->html($response),
 		));
-		// Not swapped in again, the section keeps the times the editor entered.
-		$this->assertSame(0, $this->found(self::SECTION, $html));
+		// The dialog stays as the user filled it in.
+		$this->assertSame('', $response->getHeaderLine('HX-Location'));
 	}
 
 	public function testWhatIsNoTimeIsRefused(): void
@@ -337,10 +257,18 @@ final class EditorTest extends TestCase
 		$this->actingAs($this->user(roles: ['editor']));
 		$this->node('nonsense', 'Nonsense');
 
-		$html = $this->html($this->plan('nonsense', ['do' => 'save', 'due' => ['publish' => 'tomorrow']]));
+		$html = $this->html($this->plan('nonsense', ['action' => 'publish', 'due' => 'tomorrow']));
 
 		$this->assertSame([], $this->plans()->of('nonsense'));
 		$this->assertSame(1, $this->found('//*[@data-toast="error"][contains(., "Enter a date and a time.")]', $html));
+	}
+
+	public function testADialogNamesItsAction(): void
+	{
+		$this->actingAs($this->user(roles: ['editor']));
+		$this->node('unnamed', 'Unnamed');
+
+		$this->assertSame(400, $this->plan('unnamed', ['due' => $this->input('+1 day')])->getStatusCode());
 	}
 
 	public function testAUserWhoMayNotChangeTheNodeMayNotPlan(): void
@@ -348,32 +276,30 @@ final class EditorTest extends TestCase
 		$this->actingAs($this->user(roles: ['reader']));
 		$this->node('guarded', 'Guarded');
 
-		$response = $this->plan('guarded', ['do' => 'save', 'due' => ['publish' => $this->input('+1 day')]]);
+		$response = $this->plan('guarded', ['action' => 'publish', 'due' => $this->input('+1 day')]);
 
 		$this->assertSame(403, $response->getStatusCode());
 		$this->assertSame([], $this->plans()->of('guarded'));
 	}
 
-	public function testTheSectionFollowsANodeThatWentOnlineByHand(): void
+	public function testTheMenuFollowsANodeThatWentOnlineByHand(): void
 	{
 		$this->actingAs($this->user(roles: ['editor']));
 		$this->node('byhand', 'By hand');
 		$this->plans()->plan('byhand', Action::Publish, new DateTimeImmutable('+2 days'), Actor::system());
 
 		$html = $this->html($this->post(
-			'/panel/node/byhand/visibility',
-			['published' => '1', 'listed' => '1'],
+			'/panel/node/byhand',
+			['apply' => 'publish', '_complete' => '1'],
 			['HX-Request' => 'true'],
 		));
 
 		$this->assertSame([], $this->plans()->of('byhand'));
-		$this->assertSame(1, $this->found(
-			self::SECTION . '[@hx-swap-oob="true"]//input[@name="due[publish]" and @value=""]',
-			$html,
-		));
+		$this->assertSame('Publish changes on', $this->label('publish', $html));
+		$this->assertSame(1, $this->found('//*[@id="editor-actions" and @hx-swap-oob="true"]', $html));
 	}
 
-	/** @param array<string, mixed> $form */
+	/** @param array<string, string> $form */
 	private function plan(string $uid, array $form): Response
 	{
 		return $this->post("/panel/content-schedule/nodes/{$uid}", $form, ['HX-Request' => 'true']);
@@ -385,16 +311,37 @@ final class EditorTest extends TestCase
 		return new DateTimeImmutable($when, new DateTimeZone('UTC'))->format('Y-m-d\TH:i');
 	}
 
-	/** @return list<string> the labels of the times the section offers */
-	private function labels(string $html): array
+	private function shown(DateTimeImmutable $due): string
 	{
-		$labels = [];
+		return $due->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i');
+	}
 
-		foreach ($this->xpath($html)->query(self::SECTION . '//label') ?: [] as $label) {
-			$labels[] = trim((string) $label->textContent);
+	private function dialog(string $action): string
+	{
+		return "//dialog[@data-dialog=\"publish-option-content-schedule-{$action}\"]";
+	}
+
+	/** @return list<string> the entries of the publish menu that open a dialog */
+	private function entries(string $html): array
+	{
+		$entries = [];
+
+		foreach ($this->xpath($html)->query(self::MENU . '/button[@data-dialog-open]') ?: [] as $entry) {
+			$entries[] = trim((string) preg_replace('/\s+/', ' ', (string) $entry->textContent));
 		}
 
-		return $labels;
+		return $entries;
+	}
+
+	private function label(string $action, string $html): string
+	{
+		return trim(
+			(string) $this
+				->xpath($html)
+				->query($this->dialog($action) . '//label')
+				?->item(0)
+				?->textContent,
+		);
 	}
 
 	private function found(string $expression, string $html): int
