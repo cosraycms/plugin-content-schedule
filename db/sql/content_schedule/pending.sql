@@ -14,7 +14,7 @@ FROM
 	/*:content-schedule.prefix:*/plans p
 	INNER JOIN /*:cms.prefix:*/users u ON u.usr = p.planner
 WHERE
-	p.node = :node
+	p.node IN (SELECT jsonb_array_elements_text(CAST(:nodes AS jsonb)))
 	AND p.state = 'pending'
 ORDER BY
 	p.due,

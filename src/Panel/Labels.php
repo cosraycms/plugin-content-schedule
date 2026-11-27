@@ -16,13 +16,17 @@ final class Labels
 	/**
 	 * What a time in the editor's section stands for, and its help line. A
 	 * type with a route goes online and offline, one without becomes active
-	 * and inactive.
+	 * and inactive. A page online by then has its changes published.
 	 *
 	 * @return array{string, string}
 	 */
-	public static function field(Action $action, bool $routable): array
+	public static function field(Action $action, bool $routable, bool $online = false): array
 	{
 		return match (true) {
+			$action === Action::Publish && $routable && $online => [
+				__('content-schedule:publish-changes-from'),
+				__('content-schedule:publish-changes-help'),
+			],
 			$action === Action::Publish && $routable => [
 				__('content-schedule:online-from'),
 				__('content-schedule:online-from-help'),
@@ -42,10 +46,14 @@ final class Labels
 		};
 	}
 
-	/** What a pending plan will do, worded by whether its type has a route. */
-	public static function pending(Action $action, bool $routable): string
+	/**
+	 * What a pending plan will do, worded by whether its type has a route
+	 * and whether the page is online by then.
+	 */
+	public static function pending(Action $action, bool $routable, bool $online = false): string
 	{
 		return match (true) {
+			$action === Action::Publish && $routable && $online => __('content-schedule:publish-changes'),
 			$action === Action::Publish && $routable => __('content-schedule:publish'),
 			$action === Action::Publish => __('content-schedule:activate'),
 			$routable => __('content-schedule:unpublish'),

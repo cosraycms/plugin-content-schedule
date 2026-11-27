@@ -77,17 +77,25 @@ final class OverviewTest extends TestCase
 		$this->assertStringNotContainsString('overdue', $html);
 	}
 
-	public function testAPendingPlanIsWordedByWhetherItsTypeHasARoute(): void
+	public function testAPendingPlanIsWordedByItsTypeAndTheStateItMeets(): void
 	{
 		$this->actingAs($this->user(roles: ['editor']));
+		$this->node('launch', 'Not online yet');
 		$this->node('update', 'Online already', published: true);
+		$this->node('pause', 'Back after a break', published: true);
 		$this->node('switch', 'A setting', class: Setting::class);
+		$this->plans()->plan('launch', Action::Publish, $this->in(24), Actor::system());
 		$this->plans()->plan('update', Action::Publish, $this->in(24), Actor::system());
+		$this->plans()->plan('pause', Action::Unpublish, $this->in(24), Actor::system());
+		$this->plans()->plan('pause', Action::Publish, $this->in(48), Actor::system());
 		$this->plans()->plan('switch', Action::Publish, $this->in(48), Actor::system());
 
 		$html = $this->html($this->get('/panel/content-schedule'));
 
-		$this->assertMatchesRegularExpression('~Goes online</span>(?:(?!</li>).)*Online already~s', $html);
+		$this->assertMatchesRegularExpression('~Goes online</span>(?:(?!</li>).)*Not online yet~s', $html);
+		$this->assertMatchesRegularExpression('~Changes get published</span>(?:(?!</li>).)*Online already~s', $html);
+		$this->assertMatchesRegularExpression('~Goes offline</span>(?:(?!</li>).)*Back after a break~s', $html);
+		$this->assertMatchesRegularExpression('~Goes online</span>(?:(?!</li>).)*Back after a break~s', $html);
 		$this->assertMatchesRegularExpression('~Becomes active</span>(?:(?!</li>).)*A setting~s', $html);
 	}
 

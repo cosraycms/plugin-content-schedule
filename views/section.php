@@ -30,11 +30,12 @@ $min = (string) u($min);
 			name="due[<?= escape($action) ?>]"
 			value="<?= escape((string) $field['value']) ?>"
 			min="<?= escape($min) ?>"
-			aria-describedby="<?= escape($id) ?>-help"
+			aria-describedby="<?= escape($id) ?>-help<?= is_string($planned) ? ' ' . escape($id) . '-planned' : '' ?>"
 			form="<?= escape($form) ?>" />
+		<p class="cms-kit-inspector-help" id="<?= escape($id) ?>-help"><?= escape((string) $field['help']) ?></p>
 		<?php if (is_string($planned)): ?>
 			<div class="cms-kit-inspector-row">
-				<span class="cms-kit-inspector-help" id="<?= escape($id) ?>-help"><?= escape($planned) ?></span>
+				<span class="cms-kit-inspector-help" id="<?= escape($id) ?>-planned"><?= escape($planned) ?></span>
 				<button
 					type="submit"
 					class="cms-button cms-button-secondary cms-button-small"
@@ -44,8 +45,6 @@ $min = (string) u($min);
 					<?= escape(__('content-schedule:remove')) ?>
 				</button>
 			</div>
-		<?php else: ?>
-			<p class="cms-kit-inspector-help" id="<?= escape($id) ?>-help"><?= escape((string) $field['help']) ?></p>
 		<?php endif ?>
 	</div>
 <?php endforeach ?>

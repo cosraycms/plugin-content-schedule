@@ -39,15 +39,15 @@ The attribute takes no arguments. A `#[Record]` has no publication, so it cannot
 
 ## In the editor
 
-A scheduled type's editor shows a Schedule section in the inspector's status tab, below the publication switch. It offers two times, whatever the node's state: Online from and Offline from. A type without a route words them as Active from and Inactive from, as the rest of the panel words its publication.
+A scheduled type's editor shows a Schedule section in the inspector's status tab, below the publication switch. It offers two times, whatever the node's state: one to publish and one to go offline. A type without a route words them as Active from and Inactive from, as the rest of the panel words its publication.
 
-Online from brings the node online with the changes saved by then; for a node that is online already, it brings only those changes live. Offline from takes the node offline. Together the two times make a window or, for a node that is online, a pause.
+The time to publish is worded by the state it meets. For a node that is offline by then, it reads Online from and brings the node online with the changes saved by then. For a node that is online by then, it reads Publish changes on and brings those changes live. The state follows from the node's state now and its other plan: a node that is online, with an earlier plan to go offline, comes back online. Offline from takes the node offline. Together the two times make a window or, for a node that is online, a pause. A pending plan keeps its help line beside who planned it.
 
 Saving the schedule plans each time given, moves a plan whose time changed and cancels one whose time was emptied; Remove cancels a single plan. All of this takes effect at once, apart from saving the node, and does not count as an edit of it. Times are entered and shown in the panel's time zone, and a time in the past is refused. A node that is offline has nothing to take offline, so its time to go offline needs an earlier time to go online. The two times may not fall in the same minute, which would leave their order open. Planning needs the permission to change the node's type.
 
 ## What a plan does
 
-- **Online from:** the node's working copy, if it has one, is applied and the node is online, as applying and publishing in the editor does. The working copy is taken as it is at that time, so editors can keep writing until then. Edits a user has not saved are not part of it.
+- **Online from, Publish changes on:** the node's working copy, if it has one, is applied and the node is online, as applying and publishing in the editor does. The working copy is taken as it is at that time, so editors can keep writing until then. Edits a user has not saved are not part of it.
 - **Offline from:** the node is taken offline. Its content and working copy stay as they are.
 
 A node has at most one pending plan per action. The events a plan writes name the user who planned it, with `{"source": "content-schedule", "planned": …}` as their cause. That user's permission is checked when the plan is made, not when it runs, so the plan of someone who has left still runs.
@@ -63,7 +63,7 @@ Acting by hand supersedes a plan:
 
 ## The overview
 
-The Schedule page lists the upcoming plans by day, and under Failed and Done what ran in the last 30 days, with filters for the action and the type. It shows the plans of the types a user may change. The plugin adds the page to the content rail in a section of its own, Planning, and a card to the dashboard that counts the plans of the next seven days. A site that places the link itself turns the section off:
+The Schedule page lists the upcoming plans by day, and under Failed and Done what ran in the last 30 days, with filters for the action and the type. An upcoming plan to publish reads Goes online or Changes get published, by the state it meets, as in the editor. It shows the plans of the types a user may change. The plugin adds the page to the content rail in a section of its own, Planning, and a card to the dashboard that counts the plans of the next seven days. A site that places the link itself turns the section off:
 
 ```php
 'content-schedule.nav' => false,

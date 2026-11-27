@@ -120,14 +120,44 @@ final class Plans
 	 */
 	public function of(string $uid): array
 	{
-		$plans = [];
+		return $this->pending([$uid])[$uid] ?? [];
+	}
 
-		foreach ($this->db->content_schedule->pending(['node' => $uid])->all() as $row) {
+	/**
+	 * The pending plans of the nodes by uid, each by the value of its action.
+	 *
+	 * @param list<string> $uids
+	 * @return array<string, array<string, Plan>>
+	 */
+	public function pending(array $uids): array
+	{
+		$plans = [];
+		$rows = $this->db->content_schedule->pending(['nodes' => json_encode($uids, JSON_THROW_ON_ERROR)])->all();
+
+		foreach ($rows as $row) {
 			$plan = Plan::of($row);
-			$plans[$plan->action->value] = $plan;
+			$plans[$plan->node][$plan->action->value] = $plan;
 		}
 
 		return $plans;
+	}
+
+	/**
+	 * Whether the node is online when its plan of the action runs: as it is
+	 * now, changed by its other pending plan if that runs before. Without a
+	 * time, the other plan counts as earlier.
+	 *
+	 * @param array<string, Plan> $pending the node's pending plans
+	 */
+	public static function onlineAt(bool $published, array $pending, Action $action, ?DateTimeInterface $at): bool
+	{
+		foreach ($pending as $plan) {
+			if ($plan->action !== $action && ($at === null || $plan->due < $at)) {
+				$published = $plan->action === Action::Publish;
+			}
+		}
+
+		return $published;
 	}
 
 	/**

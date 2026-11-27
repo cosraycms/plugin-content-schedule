@@ -46,8 +46,9 @@ final class ScheduleSection implements InspectorSection
 		$format = Format::of($this->context->request, $this->config);
 		$pending = $this->plans->of($uid);
 		$routable = (bool) $this->types->get($class, 'routable', false);
+		$published = (bool) $node->meta->get('published');
 		$fields = array_map(
-			fn(Action $action): array => $this->field($action, $routable, $pending, $format),
+			fn(Action $action): array => $this->field($action, $routable, $published, $pending, $format),
 			Action::cases(),
 		);
 
@@ -64,10 +65,14 @@ final class ScheduleSection implements InspectorSection
 	 * @param array<string, \Cosray\ContentSchedule\Plan> $pending
 	 * @return array{action: string, label: string, help: string, value: string, planned: ?string}
 	 */
-	private function field(Action $action, bool $routable, array $pending, Format $format): array
+	private function field(Action $action, bool $routable, bool $published, array $pending, Format $format): array
 	{
 		$plan = $pending[$action->value] ?? null;
-		[$label, $help] = Labels::field($action, $routable);
+		[$label, $help] = Labels::field(
+			$action,
+			$routable,
+			Plans::onlineAt($published, $pending, $action, $plan?->due),
+		);
 
 		return [
 			'action' => $action->value,

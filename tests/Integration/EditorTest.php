@@ -52,12 +52,31 @@ final class EditorTest extends TestCase
 		}
 	}
 
-	public function testAnOnlineNodeIsOfferedTheSameTimes(): void
+	public function testAnOnlineNodeIsOfferedATimeToPublishItsChanges(): void
 	{
 		$this->actingAs($this->user(roles: ['editor']));
 		$this->node('live', 'Live', published: true);
 
-		$this->assertSame(['Online from', 'Offline from'], $this->labels($this->html($this->get('/panel/node/live'))));
+		$html = $this->html($this->get('/panel/node/live'));
+
+		$this->assertSame(['Publish changes on', 'Offline from'], $this->labels($html));
+		$this->assertStringContainsString('Every change saved by then is published.', $html);
+	}
+
+	public function testATimeToComeBackAfterGoingOfflineGoesOnline(): void
+	{
+		$this->actingAs($this->user(roles: ['editor']));
+		$this->node('pause', 'Pause', published: true);
+		$this->plans()->plan('pause', Action::Unpublish, $this->in(24), Actor::system());
+
+		$this->assertSame(['Online from', 'Offline from'], $this->labels($this->html($this->get('/panel/node/pause'))));
+
+		$this->plans()->plan('pause', Action::Publish, $this->in(12), Actor::system());
+
+		$this->assertSame(
+			['Publish changes on', 'Offline from'],
+			$this->labels($this->html($this->get('/panel/node/pause'))),
+		);
 	}
 
 	public function testATypeWithoutARouteIsWordedAsActiveAndInactive(): void
@@ -116,6 +135,7 @@ final class EditorTest extends TestCase
 			$html,
 		));
 		$this->assertStringContainsString('Planned by ', $html);
+		$this->assertStringContainsString('The page goes online, with every change saved by then.', $html);
 		$this->assertSame(1, $this->found('//*[@data-toast="success"][contains(., "Schedule saved")]', $html));
 
 		$plan = $this->plans()->of('launch')[Action::Publish->value];

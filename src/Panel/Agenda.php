@@ -54,7 +54,7 @@ final class Agenda extends Panel
 		$total = $found['total'];
 
 		return $this->context([
-			'days' => $this->days($cms, $found['plans'], $types),
+			'days' => $this->days($cms, $plans, $found['plans'], $types),
 			'state' => $state,
 			'none' => Labels::none($state),
 			'pending' => $counts['pending'],
@@ -94,18 +94,23 @@ final class Agenda extends Panel
 	 * @param array<string, array{label: string, routable: bool}> $types
 	 * @return list<array{label: string, plans: list<array<string, mixed>>}>
 	 */
-	private function days(Cms $cms, array $plans, array $types): array
+	private function days(Cms $cms, Plans $schedule, array $plans, array $types): array
 	{
 		$format = Format::of($this->request, $this->config);
 		$links = new NodeUrls($this->panelPath());
 		$titles = [];
+		$published = [];
+		$byNode = [];
 
 		if ($plans !== []) {
 			$uids = array_values(array_unique(array_column($plans, 'node')));
 
 			foreach ($cms->nodes->published(null)->hidden(null)->only(...$uids) as $node) {
 				$titles[$node->meta->uid] = $node->label();
+				$published[$node->meta->uid] = (bool) $node->meta->get('published');
 			}
+
+			$byNode = $schedule->pending($uids);
 		}
 
 		$days = [];
@@ -113,18 +118,27 @@ final class Agenda extends Panel
 
 		foreach ($plans as $plan) {
 			$at = $plan->ran ?? $plan->due;
-			$pending = $plan->state === Plan::PENDING;
+			$isPending = $plan->state === Plan::PENDING;
 			$day = $format->date($at);
 			$days[$day] ??= ['label' => $format->day($at), 'plans' => []];
 			$days[$day]['plans'][] = [
 				'time' => $format->time($at),
-				'due' => $pending ? null : $format->dateTime($plan->due),
+				'due' => $isPending ? null : $format->dateTime($plan->due),
 				'action' => $plan->action->value,
-				'actionLabel' => $pending
-					? Labels::pending($plan->action, $types[$plan->type]['routable'] ?? true)
+				'actionLabel' => $isPending
+					? Labels::pending(
+						$plan->action,
+						$types[$plan->type]['routable'] ?? true,
+						Plans::onlineAt(
+							$published[$plan->node] ?? false,
+							$byNode[$plan->node] ?? [],
+							$plan->action,
+							$plan->due,
+						),
+					)
 					: Labels::action($plan->action),
 				'state' => $plan->state,
-				'overdue' => $pending && $plan->due < $now,
+				'overdue' => $isPending && $plan->due < $now,
 				'title' => $titles[$plan->node] ?? null,
 				'url' => isset($titles[$plan->node]) ? $links->edit($plan->node) : null,
 				'type' => $types[$plan->type]['label'] ?? $plan->type,
