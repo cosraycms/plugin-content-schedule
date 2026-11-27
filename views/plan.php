@@ -15,18 +15,20 @@ $id = "content-schedule-{$action}";
 ?>
 <div class="cms-modal-body">
 	<input type="hidden" name="action" value="<?= escape($action) ?>" form="<?= escape($form) ?>" />
-	<label for="<?= escape($id) ?>"><?= escape((string) u($label)) ?></label>
-	<input
-		id="<?= escape($id) ?>"
-		class="cms-input"
-		type="datetime-local"
-		name="due"
-		value="<?= escape((string) u($value)) ?>"
-		min="<?= escape((string) u($min)) ?>"
-		aria-describedby="<?= escape($id) ?>-help"
-		form="<?= escape($form) ?>"
-		data-dialog-focus />
-	<p class="content-schedule-help" id="<?= escape($id) ?>-help"><?= escape((string) u($help)) ?></p>
+	<div class="content-schedule-field">
+		<label for="<?= escape($id) ?>"><?= escape((string) u($label)) ?></label>
+		<input
+			id="<?= escape($id) ?>"
+			class="cms-input"
+			type="datetime-local"
+			name="due"
+			value="<?= escape((string) u($value)) ?>"
+			min="<?= escape((string) u($min)) ?>"
+			aria-describedby="<?= escape($id) ?>-help"
+			form="<?= escape($form) ?>"
+			data-dialog-focus />
+		<p class="content-schedule-help" id="<?= escape($id) ?>-help"><?= escape((string) u($help)) ?></p>
+	</div>
 	<?php if (is_string($planned)): ?>
 		<p class="content-schedule-planned">
 			<span><?= escape($planned) ?></span>
