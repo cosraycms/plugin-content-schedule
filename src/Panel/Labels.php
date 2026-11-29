@@ -112,4 +112,14 @@ final class Labels
 	{
 		return __('content-schedule:nav') . __('content-schedule:nav-section');
 	}
+
+	/**
+	 * How a node's history words a write a plan made. Cosray finds the
+	 * message by the source's name, so nothing here calls this: it stays
+	 * for the translation tooling, which would take the message for unused.
+	 */
+	public static function cause(): string
+	{
+		return __('content-schedule:history-cause');
+	}
 }

@@ -299,6 +299,20 @@ final class EditorTest extends TestCase
 		$this->assertSame(1, $this->found('//*[@id="editor-actions" and @hx-swap-oob="true"]', $html));
 	}
 
+	public function testTheHistoryNamesAPlansRunAsPlanned(): void
+	{
+		$editor = $this->user(roles: ['editor']);
+		$this->actingAs($editor);
+		$this->node('timed', 'Timed');
+		$this->plans()->plan('timed', Action::Publish, $this->in(1), new Actor($editor->id));
+		$this->due('timed', Action::Publish);
+		$this->plans()->run();
+
+		$html = $this->html($this->get('/panel/node/timed/history'));
+
+		$this->assertStringContainsString('Published, planned', $html);
+	}
+
 	/** @param array<string, string> $form */
 	private function plan(string $uid, array $form): Response
 	{

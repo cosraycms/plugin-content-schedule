@@ -20,6 +20,7 @@ return [
 		'content-schedule:filter-state' => 'State',
 		'content-schedule:filter-type' => 'Type',
 		'content-schedule:gone' => 'Deleted entry',
+		'content-schedule:history-cause' => 'planned',
 		'content-schedule:invalid-time' => 'Enter a date and a time.',
 		'content-schedule:nav' => 'Schedule',
 		'content-schedule:nav-section' => 'Planning',

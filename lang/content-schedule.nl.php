@@ -20,6 +20,7 @@ return [
 		'content-schedule:filter-state' => 'Status',
 		'content-schedule:filter-type' => 'Type',
 		'content-schedule:gone' => 'Verwijderd item',
+		'content-schedule:history-cause' => 'gepland',
 		'content-schedule:invalid-time' => 'Vul een datum en een tijd in.',
 		'content-schedule:nav' => 'Planning',
 		'content-schedule:nav-section' => 'Plannen',

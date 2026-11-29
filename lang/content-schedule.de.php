@@ -20,6 +20,7 @@ return [
 		'content-schedule:filter-state' => 'Zustand',
 		'content-schedule:filter-type' => 'Typ',
 		'content-schedule:gone' => 'Gelöschter Eintrag',
+		'content-schedule:history-cause' => 'geplant',
 		'content-schedule:invalid-time' => 'Bitte ein Datum und eine Uhrzeit angeben.',
 		'content-schedule:nav' => 'Zeitplan',
 		'content-schedule:nav-section' => 'Planung',

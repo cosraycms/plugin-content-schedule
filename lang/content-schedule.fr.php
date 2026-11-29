@@ -20,6 +20,7 @@ return [
 		'content-schedule:filter-state' => 'État',
 		'content-schedule:filter-type' => 'Type',
 		'content-schedule:gone' => 'Entrée supprimée',
+		'content-schedule:history-cause' => 'planifié',
 		'content-schedule:invalid-time' => 'Indiquez une date et une heure.',
 		'content-schedule:nav' => 'Calendrier',
 		'content-schedule:nav-section' => 'Planification',

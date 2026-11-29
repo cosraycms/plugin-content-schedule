@@ -20,6 +20,7 @@ return [
 		'content-schedule:filter-state' => 'Stan',
 		'content-schedule:filter-type' => 'Typ',
 		'content-schedule:gone' => 'Usunięty wpis',
+		'content-schedule:history-cause' => 'zaplanowano',
 		'content-schedule:invalid-time' => 'Podaj datę i godzinę.',
 		'content-schedule:nav' => 'Harmonogram',
 		'content-schedule:nav-section' => 'Planowanie',

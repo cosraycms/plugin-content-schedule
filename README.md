@@ -54,7 +54,7 @@ Planning in a dialog plans its action, or moves its pending plan to the new time
 - **Online from, Publish changes on:** the node's draft, if it has one, is published with the node, as publishing in the editor does. The draft is taken as it is at that time, so editors can keep writing until then. Edits a user has not saved are not part of it.
 - **Offline from:** the node is taken offline. A draft becomes its main version, as taking a node offline in the editor does.
 
-A node has at most one pending plan per action. The events a plan writes name the user who planned it, with `{"source": "content-schedule", "planned": …}` as their cause. That user's permission is checked when the plan is made, not when it runs, so the plan of someone who has left still runs.
+A node has at most one pending plan per action. The events a plan writes name the user who planned it, with `{"source": "content-schedule", "planned": …}` as their cause, which the node's history words as "planned". That user's permission is checked when the plan is made, not when it runs, so the plan of someone who has left still runs.
 
 A plan that finds nothing to do, like bringing online a node that already is and has no draft, is done and says so. A plan that cannot run, because its node is gone, is locked with a draft, or its draft does not validate, fails with the reason and is not tried again; plan it anew once the cause is fixed.
 
